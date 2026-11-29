@@ -3,7 +3,7 @@ import { useStore } from '../../context/StoreContext';
 import { Facebook, Instagram, Youtube, Linkedin, Check } from 'lucide-react';
 
 // WhatsApp number: add 88 before the Bangladesh number. No +, spaces or dashes.
-const WHATSAPP_NUMBER = '8801911561232';
+const WHATSAPP_NUMBER = '8801743204914';
 
 const WHATSAPP_MESSAGE =
   'আসসালামু আলাইকুম। আমি বরকত রকমারী অনলাইন শপ থেকে পণ্য সম্পর্কে জানতে চাই। অনুগ্রহ করে বিস্তারিত তথ্য জানাবেন। ধন্যবাদ।';
@@ -117,18 +117,18 @@ export const Footer: React.FC = () => {
               Genuine products, fast delivery and friendly support for everyday shopping.
             </p>
 
-            <a
-              href="tel:+8801911561232"
+            {/*<a
+              href="tel:+8801743204914"
               className="block text-sm font-medium text-white hover:underline"
             >
-              +8801911561232
-            </a>
+              +8801743204914
+            </a> */}
 
             <a
               href={whatsappLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-3 rounded-lg bg-[#25D366] px-4 py-2.5 text-white transition-colors hover:bg-[#1fb856]"
+              className="inline-flex items-center gap-3 rounded-xl bg-white px-4 py-3 text-slate-900 transition-all duration-300 hover:bg-slate-50 hover:shadow-[0_0_20px_rgba(255,255,255,0.35)] hover:-translate-y-0.5"
             >
               <WhatsAppIcon />
               <span className="text-left leading-tight">

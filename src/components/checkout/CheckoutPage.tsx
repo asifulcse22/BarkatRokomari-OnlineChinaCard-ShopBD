@@ -7,16 +7,12 @@ import {
   Tag,
   ArrowLeft,
   Lock,
-  Copy, // ➕ নতুন
-  Check, // ➕ নতুন
+  Copy,
+  Check,
 } from 'lucide-react';
 
-// =====================================================================
-// ➕ নতুন: দোকানের বিকাশ / নগদ নম্বর
-// ⚠️ এখানে আপনার নিজের নম্বর বসান। কাস্টমার এই নম্বরে টাকা পাঠাবে।
-// =====================================================================
 const SHOP_BKASH_NUMBER = '01911561232';
-const SHOP_BKASH_TYPE = 'Personal'; // Personal / Agent / Merchant
+const SHOP_BKASH_TYPE = 'Personal';
 const SHOP_NAGAD_NUMBER = '01XXXXXXXXX';
 const SHOP_NAGAD_TYPE = 'Personal';
 
@@ -50,7 +46,6 @@ interface PaymentInstructionProps {
   onCopy: () => void;
 }
 
-// ➕ নতুন: টাকা পাঠানোর নিয়ম + দোকানের নম্বর + TrxID ইনপুট
 const PaymentInstruction: React.FC<PaymentInstructionProps> = ({
   brand,
   shopNumber,
@@ -130,7 +125,6 @@ export const CheckoutPage: React.FC = () => {
   const {
     cart,
     products,
-    orders,
     cartSubtotal,
     cartDiscount,
     cartShippingFee,
@@ -144,20 +138,16 @@ export const CheckoutPage: React.FC = () => {
     showToast,
   } = useStore();
 
-  
-
-  // Customer Form State
   const [formData, setFormData] = useState({
-  name: '',
-  email: '',
-  phone: '',
-  address: '',
-  city: '',
-  postalCode: '',
-  country: 'Bangladesh',
-});
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    city: '',
+    postalCode: '',
+    country: 'Bangladesh',
+  });
 
-  // Payment Selection
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [bkashNumber, setBkashNumber] = useState('');
   const [nagadNumber, setNagadNumber] = useState('');
@@ -166,7 +156,6 @@ export const CheckoutPage: React.FC = () => {
   const [cardCvc, setCardCvc] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ➕ নতুন: TrxID ও নম্বর কপির অবস্থা
   const [bkashTrxId, setBkashTrxId] = useState('');
   const [nagadTrxId, setNagadTrxId] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
@@ -181,12 +170,8 @@ export const CheckoutPage: React.FC = () => {
     }
   };
 
-  // Voucher input
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
-
-  // লগইন পরে লোড হলেও ফর্মে নাম/ফোন/ইমেইল বসে যাবে
-  
 
   if (cart.length === 0) {
     return (
@@ -205,7 +190,6 @@ export const CheckoutPage: React.FC = () => {
     );
   }
 
- 
   const handleCouponSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setCouponError('');
@@ -225,7 +209,6 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    // ➕ বদলানো: নম্বরের পাশাপাশি TrxID-ও বাধ্যতামূলক
     if (paymentMethod === 'bkash' && (!bkashNumber.trim() || !bkashTrxId.trim())) {
       showToast('বিকাশের নম্বর ও TrxID দিন।', 'error');
       return;
@@ -241,7 +224,6 @@ export const CheckoutPage: React.FC = () => {
 
     setIsSubmitting(true);
 
-    // Map cart items
     const orderItems = cart.map((item) => {
       const p = products.find((prod) => prod.id === item.productId);
       const varNotes = [
@@ -261,7 +243,6 @@ export const CheckoutPage: React.FC = () => {
       };
     });
 
-    // ➕ নতুন: TrxID ও পাঠানো নম্বর অর্ডারের ট্র্যাকিং নোটে সেভ হবে (অ্যাডমিন মিলিয়ে দেখবে)
     const paymentNote =
       paymentMethod === 'bkash'
         ? `bKash নম্বর: ${bkashNumber.trim()}, TrxID: ${bkashTrxId.trim()}`
@@ -269,7 +250,6 @@ export const CheckoutPage: React.FC = () => {
         ? `Nagad নম্বর: ${nagadNumber.trim()}, TrxID: ${nagadTrxId.trim()}`
         : undefined;
 
-    // অর্ডার জমা দেওয়া (বিকাশ/নগদ হলে TrxID মিলিয়ে অ্যাডমিন কনফার্ম করবে)
     setTimeout(() => {
       placeOrder({
         customer: { ...formData, email: formData?.email ?? formData.email },
@@ -280,18 +260,35 @@ export const CheckoutPage: React.FC = () => {
         total: cartTotal,
         couponCode: appliedCoupon?.code,
         paymentMethod,
-        paymentNote, // ➕ নতুন
-        // ➕ বদলানো: পেমেন্ট ও অর্ডার সবসময় Pending, অ্যাডমিন TrxID মিলিয়ে কনফার্ম করবে
+        paymentNote,
         paymentStatus: 'pending',
         orderStatus: 'Pending',
       });
+
+      // 📱 সরাসরি ক্লায়েন্টের WhatsApp-এ অর্ডারের তথ্য পাঠানোর লিঙ্ক ওপেন করা (Click-to-Chat)
+      const clientPhone = '8801743204914';
+      const itemsText = orderItems
+        .map((i) => `• ${i.title} (${i.quantity} pcs) - ৳${i.price * i.quantity}`)
+        .join('\n');
+
+      const whatsappMessage = `🚨 *নতুন অর্ডার কনফার্ম হয়েছে!* (ShopZone)\n\n` +
+        `👤 *কাস্টমার:* ${formData.name}\n` +
+        `📞 *ফোন:* ${formData.phone}\n` +
+        `📍 *ঠিকানা:* ${formData.address}, ${formData.city}\n\n` +
+        `🛒 *পণ্যসমূহ:*\n${itemsText}\n\n` +
+        `💵 *মোট টাকা:* ৳${cartTotal}\n` +
+        `💳 *পেমেন্ট পদ্ধতি:* ${paymentMethod.toUpperCase()}\n` +
+        (paymentNote ? `📝 *পেমেন্ট নোট/TrxID:* ${paymentNote}` : '');
+
+      const waUrl = `https://wa.me/${clientPhone}?text=${encodeURIComponent(whatsappMessage)}`;
+      window.open(waUrl, '_blank');
+
       setIsSubmitting(false);
     }, 700);
   };
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
-      {/* Navigation link */}
       <button
         onClick={() => setActiveCustomerPage('catalog')}
         className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 transition-colors mb-6 cursor-pointer"
@@ -306,9 +303,7 @@ export const CheckoutPage: React.FC = () => {
 
       <form onSubmit={handleConfirmOrder}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Left Column: Delivery Address & Payment (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">
-            {/* Step 1: Delivery Information */}
             <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
               <h2 className="text-sm font-bold text-slate-950 mb-1 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center">
@@ -349,7 +344,7 @@ export const CheckoutPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                {/*<div className="sm:col-span-2">
                   <label className="text-xs font-semibold text-slate-700 block mb-1">
                     Email Address (optional)
                   </label>
@@ -360,7 +355,7 @@ export const CheckoutPage: React.FC = () => {
                     placeholder="name@example.com"
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
                   />
-                </div>
+                </div> */}
 
                 <div className="sm:col-span-2">
                   <label className="text-xs font-semibold text-slate-700 block mb-1">
@@ -401,7 +396,6 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Step 2: Payment Method */}
             <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
               <h2 className="text-sm font-bold text-slate-950 mb-1 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center">
@@ -413,9 +407,7 @@ export const CheckoutPage: React.FC = () => {
                 All digital transactions are encrypted with 256-bit bank-grade SSL security.
               </p>
 
-              {/* Payment Method Radio Cards */}
               <div className="space-y-3">
-                {/* bKash */}
                 <label
                   className={`flex items-start justify-between p-4 rounded-xl border-2 transition-all cursor-pointer ${
                     paymentMethod === 'bkash'
@@ -443,7 +435,6 @@ export const CheckoutPage: React.FC = () => {
                   </span>
                 </label>
 
-                {/* Nagad */}
                 <label
                   className={`flex items-start justify-between p-4 rounded-xl border-2 transition-all cursor-pointer ${
                     paymentMethod === 'nagad'
@@ -471,35 +462,6 @@ export const CheckoutPage: React.FC = () => {
                   </span>
                 </label>
 
-                {/* Credit / Debit Card */}
-                {/*<label
-                  className={`flex items-start justify-between p-4 rounded-xl border-2 transition-all cursor-pointer ${
-                    paymentMethod === 'card'
-                      ? 'border-indigo-600 bg-indigo-50/30'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="payment"
-                      checked={paymentMethod === 'card'}
-                      onChange={() => setPaymentMethod('card')}
-                      className="mt-0.5 accent-indigo-600"
-                    />
-                    <div>
-                      <span className="text-xs font-bold text-slate-900 block">Credit / Debit Card</span>
-                      <span className="text-[11px] text-slate-500">
-                        Visa, MasterCard, American Express. 3D Secure verification.
-                      </span>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">
-                    Visa / MC
-                  </span>
-                </label> */}
-
-                {/* Cash on Delivery */}
                 <label
                   className={`flex items-start justify-between p-4 rounded-xl border-2 transition-all cursor-pointer ${
                     paymentMethod === 'cod'
@@ -528,8 +490,6 @@ export const CheckoutPage: React.FC = () => {
                 </label>
               </div>
 
-              {/* Dynamic Payment Details Input */}
-              {/* ➕ বদলানো: বিকাশ ও নগদের ব্লক এখন দোকানের নম্বর + কপি বাটন + TrxID সহ */}
               {paymentMethod === 'bkash' && (
                 <PaymentInstruction
                   brand="bKash"
@@ -559,47 +519,9 @@ export const CheckoutPage: React.FC = () => {
                   onCopy={() => copyNumber(SHOP_NAGAD_NUMBER, 'nagad')}
                 />
               )}
-
-              {paymentMethod === 'card' && (
-                <div className="mt-4 p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs space-y-3">
-                  <div>
-                    <span className="font-bold text-indigo-950 block mb-1">Card Number</span>
-                    <input
-                      type="text"
-                      value={cardNumber}
-                      onChange={(e) => setCardNumber(e.target.value)}
-                      placeholder="1234 5678 9012 3456"
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-indigo-300 bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <span className="font-bold text-indigo-950 block mb-1">Expires</span>
-                      <input
-                        type="text"
-                        value={cardExpiry}
-                        onChange={(e) => setCardExpiry(e.target.value)}
-                        placeholder="MM/YY"
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-indigo-300 bg-white focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <span className="font-bold text-indigo-950 block mb-1">CVC</span>
-                      <input
-                        type="text"
-                        value={cardCvc}
-                        onChange={(e) => setCardCvc(e.target.value)}
-                        placeholder="123"
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-indigo-300 bg-white focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
-          {/* Right Column: Order Summary & Review (5 Cols) */}
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -611,7 +533,6 @@ export const CheckoutPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Items List */}
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {cart.map((item) => {
                   const p = products.find((prod) => prod.id === item.productId);
@@ -630,9 +551,6 @@ export const CheckoutPage: React.FC = () => {
                           alt={p.title}
                           className="w-14 h-14 rounded-lg object-contain border border-slate-200/80 bg-white p-1 transition-transform group-hover:scale-105"
                         />
-                        <span className="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex items-center justify-center text-[9px] font-bold text-violet-800 bg-white/60">
-                          দেখুন
-                        </span>
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-bold text-slate-900 group-hover:text-violet-700 transition-colors line-clamp-1">
@@ -643,11 +561,6 @@ export const CheckoutPage: React.FC = () => {
                           {item.selectedSize && `· Size: ${item.selectedSize}`}{' '}
                           {item.selectedColor && `· Color: ${item.selectedColor}`}
                         </p>
-                        {p.salePrice && p.salePrice < p.regularPrice && (
-                          <span className="text-[10px] text-rose-600 font-semibold">
-                            ছাড়: ৳{(p.regularPrice - p.salePrice).toLocaleString()} টাকা
-                          </span>
-                        )}
                       </div>
                       <span className="font-extrabold text-violet-700 shrink-0 font-mono text-xs">
                         ৳{(item.unitPrice * item.quantity).toLocaleString()}
@@ -657,7 +570,6 @@ export const CheckoutPage: React.FC = () => {
                 })}
               </div>
 
-              {/* Coupon input */}
               <div className="pt-3 border-t border-slate-100">
                 {appliedCoupon ? (
                   <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
@@ -697,7 +609,6 @@ export const CheckoutPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Math breakdown */}
               <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
@@ -719,7 +630,6 @@ export const CheckoutPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Submit button */}
               <button
                 type="submit"
                 disabled={isSubmitting}

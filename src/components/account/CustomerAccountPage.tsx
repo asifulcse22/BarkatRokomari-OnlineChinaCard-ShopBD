@@ -15,8 +15,8 @@ import {
 // File: src/components/account/CustomerAccountPage.tsx
 // Login charai kaj kore: Order track (order number + phone), Wishlist, Support.
 
-const SUPPORT_PHONE = '+8801911561232';
-const WHATSAPP_NUMBER = '8801911561232';
+const SUPPORT_PHONE = '+8801743204914';
+const WHATSAPP_NUMBER = '8801743204914';
 
 type Tab = 'tracking' | 'wishlist' | 'support';
 
@@ -96,7 +96,8 @@ export const CustomerAccountPage: React.FC = () => {
       const res = await fetch(
         `/api/orders/track?orderNumber=${encodeURIComponent(num)}&phone=${encodeURIComponent(digits)}`
       );
-      const data = await res.json().catch(() => null);
+      // এখানে ডাটাকে any হিসেবে টাইপ ক্যাস্ট করা হয়েছে যাতে টাইপস্ক্রিপ্ট এরর না দেয়
+      const data = (await res.json().catch(() => null)) as any;
       if (!res.ok || !data?.success) {
         setError(data?.message || 'এই তথ্য দিয়ে কোনো অর্ডার পাওয়া যায়নি। নম্বর দুটি আবার চেক করুন।');
       } else {
