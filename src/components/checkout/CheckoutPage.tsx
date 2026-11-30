@@ -265,24 +265,6 @@ export const CheckoutPage: React.FC = () => {
         orderStatus: 'Pending',
       });
 
-      // 📱 সরাসরি ক্লায়েন্টের WhatsApp-এ অর্ডারের তথ্য পাঠানোর লিঙ্ক ওপেন করা (Click-to-Chat)
-      const clientPhone = '8801743204914';
-      const itemsText = orderItems
-        .map((i) => `• ${i.title} (${i.quantity} pcs) - ৳${i.price * i.quantity}`)
-        .join('\n');
-
-      const whatsappMessage = `🚨 *নতুন অর্ডার কনফার্ম হয়েছে!* (ShopZone)\n\n` +
-        `👤 *কাস্টমার:* ${formData.name}\n` +
-        `📞 *ফোন:* ${formData.phone}\n` +
-        `📍 *ঠিকানা:* ${formData.address}, ${formData.city}\n\n` +
-        `🛒 *পণ্যসমূহ:*\n${itemsText}\n\n` +
-        `💵 *মোট টাকা:* ৳${cartTotal}\n` +
-        `💳 *পেমেন্ট পদ্ধতি:* ${paymentMethod.toUpperCase()}\n` +
-        (paymentNote ? `📝 *পেমেন্ট নোট/TrxID:* ${paymentNote}` : '');
-
-      const waUrl = `https://wa.me/${clientPhone}?text=${encodeURIComponent(whatsappMessage)}`;
-      window.open(waUrl, '_blank');
-
       setIsSubmitting(false);
     }, 700);
   };

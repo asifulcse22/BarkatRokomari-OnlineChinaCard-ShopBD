@@ -13,6 +13,8 @@ import {
 } from './src/db/neon';
 import { INITIAL_PRODUCTS } from './src/data/mockData';
 import { authRouter, ensureUsersTable, getAuthUser, requireAdmin } from './src/db/auth';
+import { sendWhatsAppOrderNotification } from './src/utils/whatsappNotify';
+import { sendOrderEmailNotification } from './src/utils/emailNotify';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -282,6 +284,13 @@ app.post('/api/orders', async (req: Request, res: Response) => {
   const id = o.id || `ord-${Date.now()}`;
   const orderNumber = o.orderNumber || `SZ-${Math.floor(100000 + Math.random() * 900000)}`;
 
+  const orderNotificationPayload = {
+    ...o,
+    id,
+    orderNumber,
+    customer,
+  };
+
   if (sql) {
     try {
       await sql`
@@ -298,14 +307,36 @@ app.post('/api/orders', async (req: Request, res: Response) => {
           ${o.cancellationReason || null}, ${o.returnReason || null}
         );
       `;
-      return res.json({ success: true, source: 'neon', id, orderNumber });
+      const [waResult, emailResult] = await Promise.all([
+        sendWhatsAppOrderNotification(orderNotificationPayload),
+        sendOrderEmailNotification(orderNotificationPayload),
+      ]);
+      return res.json({
+        success: true,
+        source: 'neon',
+        id,
+        orderNumber,
+        whatsappNotified: waResult.sent,
+        emailNotified: emailResult.sent,
+      });
     } catch (err: any) {
       console.error('[Neon DB Error in POST /api/orders]:', err);
       return res.status(500).json({ error: err.message });
     }
   }
 
-  return res.json({ success: true, source: 'mock', id, orderNumber });
+  const [waResult, emailResult] = await Promise.all([
+    sendWhatsAppOrderNotification(orderNotificationPayload),
+    sendOrderEmailNotification(orderNotificationPayload),
+  ]);
+  return res.json({
+    success: true,
+    source: 'mock',
+    id,
+    orderNumber,
+    whatsappNotified: waResult.sent,
+    emailNotified: emailResult.sent,
+  });
 });
 
 app.patch('/api/orders/:id/status', requireAdmin, async (req: Request, res: Response) => {

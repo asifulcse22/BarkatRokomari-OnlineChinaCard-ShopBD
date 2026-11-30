@@ -86,7 +86,6 @@ export const Footer: React.FC = () => {
 
   const socialLinks = [
     { icon: Facebook, label: 'Facebook', href: '#facebook' },
-    { icon: Instagram, label: 'Instagram', href: '#instagram' },
     { icon: Youtube, label: 'YouTube', href: '#youtube' },
     { icon: Linkedin, label: 'LinkedIn', href: '#linkedin' },
   ];

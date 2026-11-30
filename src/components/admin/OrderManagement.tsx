@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { Order, OrderStatus } from '../../types';
+import { formatWhatsAppPhone } from '../../utils/whatsappNotify';
 import {
   Package,
   Search,
@@ -11,6 +12,8 @@ import {
   XCircle,
   Eye,
   ChevronDown,
+  MessageCircle,
+  BellRing,
 } from 'lucide-react';
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -29,6 +32,39 @@ export const OrderManagement: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
+  const prevOrderCount = useRef(orders.length);
+
+  useEffect(() => {
+    const prevCount = prevOrderCount.current;
+    prevOrderCount.current = orders.length;
+
+    if (orders.length > prevCount) {
+      // Play ding sound via Web Audio API (no external file needed)
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(660, ctx.currentTime + 0.12);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.24);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.55);
+      } catch (_) {}
+
+      const newest = orders[0];
+      setNewOrderAlert(
+        `🚨 নতুন অর্ডার! ${newest?.orderNumber} — ${newest?.customer?.name} (৳${newest?.total?.toLocaleString('bn-BD')})`
+      );
+      const timer = setTimeout(() => setNewOrderAlert(null), 9000);
+      return () => clearTimeout(timer);
+    }
+  }, [orders.length]);
 
   const filteredOrders = orders.filter((o) => {
     if (statusFilter !== 'All' && o.orderStatus !== statusFilter) return false;
@@ -92,6 +128,22 @@ export const OrderManagement: React.FC = () => {
         </select>
       </div>
 
+      {/* New Order Live Alert Banner */}
+      {newOrderAlert && (
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-2xl shadow-lg animate-pulse">
+          <div className="flex items-center gap-2.5">
+            <BellRing className="w-5 h-5 shrink-0 animate-bounce" />
+            <span className="text-sm font-bold">{newOrderAlert}</span>
+          </div>
+          <button
+            onClick={() => setNewOrderAlert(null)}
+            className="text-white/70 hover:text-white text-xs font-bold cursor-pointer px-2 py-0.5 rounded-lg hover:bg-white/20 transition-colors"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Orders Table */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
@@ -104,6 +156,7 @@ export const OrderManagement: React.FC = () => {
                 <th className="px-4 py-3.5">Total & Payment</th>
                 <th className="px-4 py-3.5">Delivery Status</th>
                 <th className="px-6 py-3.5 text-right">Details</th>
+                <th className="px-4 py-3.5">Contact</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -175,6 +228,20 @@ export const OrderManagement: React.FC = () => {
                       <Eye className="w-4 h-4" />
                     </button>
                   </td>
+                  <td className="px-4 py-4">
+                    {formatWhatsAppPhone(order.customer?.phone) && (
+                      <a
+                        href={`https://wa.me/${formatWhatsAppPhone(order.customer?.phone)}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${order.customer.name}, ShopZone থেকে আপনার অর্ডার (${order.orderNumber}) নিয়ে যোগাযোগ করছি।`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#25d366] hover:bg-[#20ba5a] text-white text-[11px] font-bold rounded-lg transition-colors"
+                        title={`WhatsApp ${order.customer.name}`}
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp</span>
+                      </a>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -216,6 +283,17 @@ export const OrderManagement: React.FC = () => {
                 <p className="font-bold text-slate-900">{selectedOrder.customer.name}</p>
                 <p className="text-slate-600">{selectedOrder.customer.email}</p>
                 <p className="text-slate-600">{selectedOrder.customer.phone}</p>
+                {formatWhatsAppPhone(selectedOrder.customer?.phone) && (
+                  <a
+                    href={`https://wa.me/${formatWhatsAppPhone(selectedOrder.customer?.phone)}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${selectedOrder.customer.name}, ShopZone থেকে আপনার অর্ডার (${selectedOrder.orderNumber}) নিয়ে যোগাযোগ করছি।`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2.5 inline-flex items-center gap-2 px-4 py-2 bg-[#25d366] hover:bg-[#20ba5a] text-white text-xs font-bold rounded-xl transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    কাস্টমারকে WhatsApp করুন
+                  </a>
+                )}
               </div>
 
               <div>

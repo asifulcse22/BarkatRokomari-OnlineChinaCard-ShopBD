@@ -602,6 +602,35 @@ export const StoreProvider: React.FC<{
     };
   }, []);
 
+  // অ্যাডমিন প্যানেল খোলা থাকলে প্রতি ১৫ সেকেন্ডে নতুন অর্ডার চেক করবে
+  useEffect(() => {
+    if (viewMode !== 'admin' || authUser?.role !== 'admin') return;
+
+    let isMounted = true;
+    const refreshOrders = () => {
+      fetch('/api/orders')
+        .then((res) => (res.ok ? (res.json() as Promise<{ success?: boolean; data?: Order[] }>) : null))
+        .then((resData) => {
+          if (
+            isMounted &&
+            resData?.success &&
+            Array.isArray(resData.data) &&
+            resData.data.length > 0
+          ) {
+            setOrders(resData.data);
+          }
+        })
+        .catch(() => {});
+    };
+
+    refreshOrders();
+    const interval = setInterval(refreshOrders, 15000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [viewMode, authUser?.role]);
+
   // =====================================================
   // LOCAL STORAGE SYNC
   // অন্যান্য data sync আগের মতোই রাখা হয়েছে

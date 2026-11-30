@@ -7,11 +7,29 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { INITIAL_PRODUCTS } from '../../src/data/mockData';
 import { mapRowToProduct, mapRowToOrder } from '../../src/db/neon';
+import { sendWhatsAppOrderNotification } from '../../src/utils/whatsappNotify';
+import { sendOrderEmailNotification } from '../../src/utils/emailNotify';
 
 type Bindings = {
   DATABASE_URL: string;
   JWT_SECRET: string;
   GEMINI_API_KEY?: string;
+  CLIENT_WHATSAPP_NUMBER?: string;
+  CALLMEBOT_API_KEY?: string;
+  ULTRAMSG_INSTANCE_ID?: string;
+  ULTRAMSG_TOKEN?: string;
+  GREEN_API_URL?: string;
+  GREEN_API_ID_INSTANCE?: string;
+  GREEN_API_TOKEN?: string;
+  WHATSAPP_CLOUD_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  WHATSAPP_WEBHOOK_URL?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
+  BREVO_API_KEY?: string;
+  BREVO_SENDER_EMAIL?: string;
+  EMAIL_WEBHOOK_URL?: string;
+  CLIENT_NOTIFY_EMAIL?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>().basePath('/api');
@@ -355,6 +373,13 @@ app.post('/orders', async (c) => {
   const id = o.id || `ord-${Date.now()}`;
   const orderNumber = o.orderNumber || `SZ-${Math.floor(100000 + Math.random() * 900000)}`;
 
+  const orderNotificationPayload = {
+    ...o,
+    id,
+    orderNumber,
+    customer,
+  };
+
   if (sql) {
     try {
       await sql`
@@ -371,12 +396,35 @@ app.post('/orders', async (c) => {
           ${o.cancellationReason || null}, ${o.returnReason || null}
         );
       `;
-      return c.json({ success: true, source: 'neon', id, orderNumber });
+      const [waResult, emailResult] = await Promise.all([
+        sendWhatsAppOrderNotification(orderNotificationPayload, c.env),
+        sendOrderEmailNotification(orderNotificationPayload, c.env),
+      ]);
+      return c.json({
+        success: true,
+        source: 'neon',
+        id,
+        orderNumber,
+        whatsappNotified: waResult.sent,
+        emailNotified: emailResult.sent,
+      });
     } catch (err: any) {
       return c.json({ error: err.message }, 500);
     }
   }
-  return c.json({ success: true, source: 'mock', id, orderNumber });
+
+  const [waResult, emailResult] = await Promise.all([
+    sendWhatsAppOrderNotification(orderNotificationPayload, c.env),
+    sendOrderEmailNotification(orderNotificationPayload, c.env),
+  ]);
+  return c.json({
+    success: true,
+    source: 'mock',
+    id,
+    orderNumber,
+    whatsappNotified: waResult.sent,
+    emailNotified: emailResult.sent,
+  });
 });
 
 app.patch('/orders/:id/status', requireAdmin, async (c) => {
