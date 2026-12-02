@@ -38,15 +38,6 @@ export const Header: React.FC = () => {
   const searchRef = useRef<HTMLDivElement>(null);
   const categoryRef = useRef<HTMLDivElement>(null);
 
-  // 🔐 মোবাইল নম্বর দিয়ে সিক্রেট অ্যাডমিন আনলক স্টেট
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => {
-    try {
-      return localStorage.getItem('sz_admin_unlocked') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
   type Page = Parameters<typeof setActiveCustomerPage>[0];
 
   const goTo = (page: Page) => {
@@ -174,39 +165,6 @@ export const Header: React.FC = () => {
     }
   };
 
-  // 🔐 ক্লায়েন্ট বা আপনার মোবাইল নম্বর / অনুমোদিত ইমেইল দিয়ে সিক্রেট এক্সেস চেক
-  const handleAdminClick = () => {
-    if (isAdminUnlocked) {
-      toggleAdmin();
-    } else {
-      const input = prompt('অ্যাডমিন প্যানেলে প্রবেশ করতে আপনার মোবাইল নম্বর অথবা অনুমোদিত ইমেইল দিন:');
-      const normalized = (input || '').trim().toLowerCase();
-      const allowedInputs = new Set([
-        '01743204914',
-        '8801743204914',
-        '+8801743204914',
-        '01804624046',
-        '8801804624046',
-        '+8801804624046',
-        'asifulcse22@gmail.com',
-        'bkchinacardonlineshop2580@gmail.com',
-        'mdhabib199487@gmail.com',
-      ]);
-      if (allowedInputs.has(normalized)) {
-        try {
-          localStorage.setItem('sz_admin_unlocked', 'true');
-        } catch {
-          // ignore
-        }
-        setIsAdminUnlocked(true);
-        alert('অ্যাডমিন প্যানেল আনলক হয়েছে!');
-        toggleAdmin();
-      } else if (input !== null) {
-        alert('দুঃখিত, এই নম্বর বা ইমেইল দিয়ে অ্যাডমিন এক্সেস পাওয়া যাবে না।');
-      }
-    }
-  };
-
   const badgeCls =
     'absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white';
   const actionCls =
@@ -239,7 +197,7 @@ export const Header: React.FC = () => {
             {/* 🔐 প্রিমিয়াম অ্যাডমিন বাটন (যাতে শুধু আপনারা এক্সেস করতে পারেন) */}
             <button
               type="button"
-              onClick={handleAdminClick}
+              onClick={toggleAdmin}
               className="flex items-center gap-1 rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs transition-all hover:bg-indigo-700 cursor-pointer active:scale-95"
               title="Admin Panel"
             >
