@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { sql } from './neon';
+import { resolveEffectiveRole } from '../utils/adminAllowlist';
 
 // ===============================================================
 // Neon-backed user authentication (register / login / logout / me)
@@ -93,7 +94,14 @@ export async function getAuthUser(req: Request): Promise<AuthUser | null> {
       SELECT id, name, email, phone, role FROM users WHERE id = ${payload.sub} LIMIT 1;
     `;
     if (!rows[0]) return null;
-    return rows[0] as AuthUser;
+    const row = rows[0];
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      phone: row.phone,
+      role: resolveEffectiveRole(row.email),
+    };
   } catch {
     return null;
   }
@@ -152,14 +160,15 @@ authRouter.post('/register', async (req: Request, res: Response) => {
 
     const id = `usr-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const passwordHash = await bcrypt.hash(password, 10);
+    const role = resolveEffectiveRole(email);
 
     await sql`
       INSERT INTO users (id, name, email, phone, password_hash, role)
-      VALUES (${id}, ${name}, ${email}, ${phone}, ${passwordHash}, 'customer');
+      VALUES (${id}, ${name}, ${email}, ${phone}, ${passwordHash}, ${role});
     `;
 
     setAuthCookie(res, id);
-    const user: AuthUser = { id, name, email, phone, role: 'customer' };
+    const user: AuthUser = { id, name, email, phone, role };
     return res.json({ success: true, user });
   } catch (err: any) {
     console.error('[Auth] register error:', err);
@@ -196,7 +205,13 @@ authRouter.post('/login', async (req: Request, res: Response) => {
 
     attempts.delete(`${req.ip}|${identifier.toLowerCase()}`);
     setAuthCookie(res, row.id);
-    const user: AuthUser = { id: row.id, name: row.name, email: row.email, phone: row.phone, role: row.role };
+    const user: AuthUser = {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      phone: row.phone,
+      role: resolveEffectiveRole(row.email),
+    };
     return res.json({ success: true, user });
   } catch (err: any) {
     console.error('[Auth] login error:', err);

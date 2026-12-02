@@ -168,20 +168,31 @@ export const Header: React.FC = () => {
   const toggleAdmin = () => {
     if (viewMode === 'customer') {
       setViewMode('admin');
-      setActiveAdminTab('ai-center');
+      setActiveAdminTab('orders');
     } else {
       goTo('home');
     }
   };
 
-  // 🔐 ক্লায়েন্ট বা আপনার মোবাইল নম্বর দিয়ে সিক্রেট এক্সেস চেক
+  // 🔐 ক্লায়েন্ট বা আপনার মোবাইল নম্বর / অনুমোদিত ইমেইল দিয়ে সিক্রেট এক্সেস চেক
   const handleAdminClick = () => {
     if (isAdminUnlocked) {
       toggleAdmin();
     } else {
-      const inputPhone = prompt('অ্যাডমিন প্যানেলে প্রবেশ করতে আপনার মোবাইল নম্বর দিন:');
-      // ক্লায়েন্টের নম্বর: 01743204914 এবং আপনার নম্বর
-      if (inputPhone === '01743204914' || inputPhone === '01804624046') {
+      const input = prompt('অ্যাডমিন প্যানেলে প্রবেশ করতে আপনার মোবাইল নম্বর অথবা অনুমোদিত ইমেইল দিন:');
+      const normalized = (input || '').trim().toLowerCase();
+      const allowedInputs = new Set([
+        '01743204914',
+        '8801743204914',
+        '+8801743204914',
+        '01804624046',
+        '8801804624046',
+        '+8801804624046',
+        'asifulcse22@gmail.com',
+        'bkchinacardonlineshop2580@gmail.com',
+        'mdhabib199487@gmail.com',
+      ]);
+      if (allowedInputs.has(normalized)) {
         try {
           localStorage.setItem('sz_admin_unlocked', 'true');
         } catch {
@@ -190,8 +201,8 @@ export const Header: React.FC = () => {
         setIsAdminUnlocked(true);
         alert('অ্যাডমিন প্যানেল আনলক হয়েছে!');
         toggleAdmin();
-      } else if (inputPhone !== null) {
-        alert('দুঃখিত, এই নম্বরটি দিয়ে অ্যাডমিন এক্সেস পাওয়া যাবে না।');
+      } else if (input !== null) {
+        alert('দুঃখিত, এই নম্বর বা ইমেইল দিয়ে অ্যাডমিন এক্সেস পাওয়া যাবে না।');
       }
     }
   };

@@ -128,28 +128,45 @@ function buildOrderEmailContent(order: WhatsAppOrderPayload): {
   return { subject, html, orderNumber, waPhone, customerWaLink };
 }
 
-export async function sendOrderEmailNotification(
-  order: WhatsAppOrderPayload,
+function parseNotifyEmails(
   env?: Record<string, string | undefined>
+): string[] {
+  const rawList = [
+    getEnvValue('CLIENT_NOTIFY_EMAIL', env),
+    getEnvValue('CLIENT_NOTIFY_EMAIL_2', env),
+  ]
+    .filter(Boolean)
+    .join(',');
+
+  const unique = new Set<string>();
+  for (const part of rawList.split(/[,;\s]+/)) {
+    const email = part.trim();
+    if (email && email.includes('@')) {
+      unique.add(email);
+    }
+  }
+  return Array.from(unique);
+}
+
+async function sendEmailToRecipient(
+  recipientEmail: string,
+  content: {
+    subject: string;
+    html: string;
+    orderNumber: string;
+    waPhone: string;
+    customerWaLink: string;
+  },
+  orderTotal: number,
+  config: {
+    webhookUrl: string;
+    brevoKey: string;
+    resendKey: string;
+    env?: Record<string, string | undefined>;
+  }
 ): Promise<EmailNotifyResult> {
-  const clientEmail = getEnvValue('CLIENT_NOTIFY_EMAIL', env);
-  if (!clientEmail) {
-    return { sent: false, reason: 'Missing CLIENT_NOTIFY_EMAIL' };
-  }
-
-  const webhookUrl = getEnvValue('EMAIL_WEBHOOK_URL', env);
-  const brevoKey = getEnvValue('BREVO_API_KEY', env);
-  const resendKey = getEnvValue('RESEND_API_KEY', env);
-
-  if (!webhookUrl && !brevoKey && !resendKey) {
-    return {
-      sent: false,
-      reason: 'Missing EMAIL_WEBHOOK_URL, BREVO_API_KEY, or RESEND_API_KEY',
-    };
-  }
-
-  const { subject, html, orderNumber, waPhone, customerWaLink } =
-    buildOrderEmailContent(order);
+  const { subject, html, orderNumber, waPhone, customerWaLink } = content;
+  const { webhookUrl, brevoKey, resendKey, env } = config;
 
   let lastResult: EmailNotifyResult = {
     sent: false,
@@ -164,11 +181,11 @@ export async function sendOrderEmailNotification(
         headers: { 'Content-Type': 'application/json' },
         redirect: 'follow',
         body: JSON.stringify({
-          to: clientEmail,
+          to: recipientEmail,
           subject,
           html,
           orderNumber,
-          total: Number(order.total || 0),
+          total: orderTotal,
           customerPhone: waPhone,
           whatsappUrl: customerWaLink,
         }),
@@ -184,7 +201,7 @@ export async function sendOrderEmailNotification(
       }
 
       if (response.ok && parsedOk) {
-        console.log(`[Email] Webhook notification sent to ${clientEmail}`);
+        console.log(`[Email] Webhook notification sent to ${recipientEmail}`);
         return { sent: true, provider: 'webhook', status: response.status };
       }
 
@@ -211,7 +228,7 @@ export async function sendOrderEmailNotification(
   // 2. Direct Email via Brevo API (works without custom domain)
   if (brevoKey) {
     const senderEmail =
-      getEnvValue('BREVO_SENDER_EMAIL', env) || clientEmail;
+      getEnvValue('BREVO_SENDER_EMAIL', env) || recipientEmail;
     try {
       const response = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -222,14 +239,14 @@ export async function sendOrderEmailNotification(
         },
         body: JSON.stringify({
           sender: { name: 'ShopZone Orders', email: senderEmail },
-          to: [{ email: clientEmail }],
+          to: [{ email: recipientEmail }],
           subject,
           htmlContent: html,
         }),
       });
 
       if (response.ok) {
-        console.log(`[Email] Brevo notification sent to ${clientEmail}`);
+        console.log(`[Email] Brevo notification sent to ${recipientEmail}`);
         return { sent: true, provider: 'brevo', status: response.status };
       }
 
@@ -265,14 +282,14 @@ export async function sendOrderEmailNotification(
         },
         body: JSON.stringify({
           from: fromEmail,
-          to: [clientEmail],
+          to: [recipientEmail],
           subject,
           html,
         }),
       });
 
       if (response.ok) {
-        console.log(`[Email] Resend notification sent to ${clientEmail}`);
+        console.log(`[Email] Resend notification sent to ${recipientEmail}`);
         return { sent: true, provider: 'resend', status: response.status };
       }
 
@@ -295,4 +312,40 @@ export async function sendOrderEmailNotification(
   }
 
   return lastResult;
+}
+
+export async function sendOrderEmailNotification(
+  order: WhatsAppOrderPayload,
+  env?: Record<string, string | undefined>
+): Promise<EmailNotifyResult> {
+  const recipients = parseNotifyEmails(env);
+  if (recipients.length === 0) {
+    return { sent: false, reason: 'Missing CLIENT_NOTIFY_EMAIL' };
+  }
+
+  const webhookUrl = getEnvValue('EMAIL_WEBHOOK_URL', env);
+  const brevoKey = getEnvValue('BREVO_API_KEY', env);
+  const resendKey = getEnvValue('RESEND_API_KEY', env);
+
+  if (!webhookUrl && !brevoKey && !resendKey) {
+    return {
+      sent: false,
+      reason: 'Missing EMAIL_WEBHOOK_URL, BREVO_API_KEY, or RESEND_API_KEY',
+    };
+  }
+
+  const content = buildOrderEmailContent(order);
+  const results = await Promise.all(
+    recipients.map((email) =>
+      sendEmailToRecipient(email, content, Number(order.total || 0), {
+        webhookUrl,
+        brevoKey,
+        resendKey,
+        env,
+      })
+    )
+  );
+
+  const firstSuccess = results.find((r) => r.sent);
+  return firstSuccess || results[results.length - 1];
 }

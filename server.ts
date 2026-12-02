@@ -363,6 +363,19 @@ app.patch('/api/orders/:id/status', requireAdmin, async (req: Request, res: Resp
   return res.json({ success: true, source: 'mock' });
 });
 
+app.delete('/api/orders/:id', requireAdmin, async (req: Request, res: Response) => {
+  const { id } = req.params;
+  if (sql) {
+    try {
+      await sql`DELETE FROM orders WHERE id = ${id};`;
+      return res.json({ success: true, source: 'neon' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  return res.json({ success: true, source: 'mock' });
+});
+
 app.post('/api/db/seed', requireAdmin, async (_req: Request, res: Response) => {
   const result = await initializeNeonDatabase();
   return res.json(result);

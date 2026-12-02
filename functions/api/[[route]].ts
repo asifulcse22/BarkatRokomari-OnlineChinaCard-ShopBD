@@ -9,6 +9,7 @@ import { INITIAL_PRODUCTS } from '../../src/data/mockData';
 import { mapRowToProduct, mapRowToOrder } from '../../src/db/neon';
 import { sendWhatsAppOrderNotification } from '../../src/utils/whatsappNotify';
 import { sendOrderEmailNotification } from '../../src/utils/emailNotify';
+import { resolveEffectiveRole } from '../../src/utils/adminAllowlist';
 
 type Bindings = {
   DATABASE_URL: string;
@@ -30,6 +31,8 @@ type Bindings = {
   BREVO_SENDER_EMAIL?: string;
   EMAIL_WEBHOOK_URL?: string;
   CLIENT_NOTIFY_EMAIL?: string;
+  CLIENT_NOTIFY_EMAIL_2?: string;
+  ADMIN_EMAILS?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>().basePath('/api');
@@ -68,7 +71,15 @@ async function getAuthUser(c: any) {
     const rows = await sql`
       SELECT id, name, email, phone, role FROM users WHERE id = ${payload.sub} LIMIT 1;
     `;
-    return rows[0] || null;
+    if (!rows[0]) return null;
+    const row = rows[0] as { id: string; name: string; email: string; phone: string; role: string };
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      phone: row.phone,
+      role: resolveEffectiveRole(row.email, c.env),
+    };
   } catch {
     return null;
   }
@@ -118,10 +129,11 @@ app.post('/auth/register', async (c) => {
 
     const id = `usr-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const passwordHash = await bcrypt.hash(password, 10);
+    const role = resolveEffectiveRole(email, c.env);
 
     await sql`
       INSERT INTO users (id, name, email, phone, password_hash, role)
-      VALUES (${id}, ${name}, ${email}, ${phone}, ${passwordHash}, 'customer');
+      VALUES (${id}, ${name}, ${email}, ${phone}, ${passwordHash}, ${role});
     `;
 
     const token = jwt.sign({ sub: id }, getJwtSecret(c), { expiresIn: '7d' });
@@ -133,7 +145,7 @@ app.post('/auth/register', async (c) => {
       path: '/',
     });
 
-    return c.json({ success: true, user: { id, name, email, phone, role: 'customer' } });
+    return c.json({ success: true, user: { id, name, email, phone, role } });
   } catch (err: any) {
     return c.json({ success: false, message: err.message || 'রেজিস্ট্রেশন ব্যর্থ হয়েছে।' }, 500);
   }
@@ -175,7 +187,13 @@ app.post('/auth/login', async (c) => {
 
     return c.json({
       success: true,
-      user: { id: row.id, name: row.name, email: row.email, phone: row.phone, role: row.role },
+      user: {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone,
+        role: resolveEffectiveRole(row.email, c.env),
+      },
     });
   } catch (err: any) {
     return c.json({ success: false, message: err.message || 'লগইন ব্যর্থ হয়েছে।' }, 500);
@@ -444,6 +462,20 @@ app.patch('/orders/:id/status', requireAdmin, async (c) => {
       } else {
         await sql`UPDATE orders SET order_status = ${status} WHERE id = ${id};`;
       }
+      return c.json({ success: true, source: 'neon' });
+    } catch (err: any) {
+      return c.json({ error: err.message }, 500);
+    }
+  }
+  return c.json({ success: true, source: 'mock' });
+});
+
+app.delete('/orders/:id', requireAdmin, async (c) => {
+  const id = c.req.param('id');
+  const sql = getSql(c);
+  if (sql) {
+    try {
+      await sql`DELETE FROM orders WHERE id = ${id};`;
       return c.json({ success: true, source: 'neon' });
     } catch (err: any) {
       return c.json({ error: err.message }, 500);

@@ -14,6 +14,7 @@ import {
   ChevronDown,
   MessageCircle,
   BellRing,
+  Trash2,
 } from 'lucide-react';
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -28,7 +29,7 @@ const ALL_STATUSES: OrderStatus[] = [
 ];
 
 export const OrderManagement: React.FC = () => {
-  const { orders, updateOrderStatus } = useStore();
+  const { orders, updateOrderStatus, deleteOrder } = useStore();
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -155,11 +156,18 @@ export const OrderManagement: React.FC = () => {
                 <th className="px-4 py-3.5">Items</th>
                 <th className="px-4 py-3.5">Total & Payment</th>
                 <th className="px-4 py-3.5">Delivery Status</th>
-                <th className="px-6 py-3.5 text-right">Details</th>
-                <th className="px-4 py-3.5">Contact</th>
+                <th className="px-4 py-3.5">WhatsApp</th>
+                <th className="px-6 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {filteredOrders.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-6 py-10 text-center text-xs text-slate-400">
+                    কোনো অর্ডার পাওয়া যায়নি।
+                  </td>
+                </tr>
+              )}
               {filteredOrders.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-6 py-4">
@@ -191,7 +199,7 @@ export const OrderManagement: React.FC = () => {
                   </td>
                   <td className="px-4 py-4">
                     <span className="font-extrabold text-slate-900">
-                      ${order.total.toFixed(2)}
+                      ৳{order.total.toLocaleString('en-US')}
                     </span>
                     <span className="text-[11px] text-slate-500 block uppercase font-medium">
                       {order.paymentMethod} ({order.paymentStatus})
@@ -219,19 +227,10 @@ export const OrderManagement: React.FC = () => {
                       ))}
                     </select>
                   </td>
-                  <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => setSelectedOrder(order)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                      title="Inspect Order Details"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                  </td>
                   <td className="px-4 py-4">
-                    {formatWhatsAppPhone(order.customer?.phone) && (
+                    {formatWhatsAppPhone(order.customer?.phone) ? (
                       <a
-                        href={`https://wa.me/${formatWhatsAppPhone(order.customer?.phone)}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${order.customer.name}, ShopZone থেকে আপনার অর্ডার (${order.orderNumber}) নিয়ে যোগাযোগ করছি।`)}`}
+                        href={`https://wa.me/${formatWhatsAppPhone(order.customer?.phone)}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${order.customer.name}, বরকত রকমারী থেকে আপনার অর্ডার (${order.orderNumber}) নিয়ে যোগাযোগ করছি।`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#25d366] hover:bg-[#20ba5a] text-white text-[11px] font-bold rounded-lg transition-colors"
@@ -240,7 +239,31 @@ export const OrderManagement: React.FC = () => {
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span>WhatsApp</span>
                       </a>
+                    ) : (
+                      <span className="text-[11px] text-slate-300">—</span>
                     )}
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        onClick={() => setSelectedOrder(order)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                        title="বিস্তারিত দেখুন"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`অর্ডার ${order.orderNumber} ডিলিট করতে চান?`)) {
+                            deleteOrder(order.id);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="অর্ডার ডিলিট করুন"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -338,7 +361,7 @@ export const OrderManagement: React.FC = () => {
                       </p>
                     </div>
                     <span className="font-bold text-slate-900">
-                      ${(item.price * item.quantity).toFixed(2)}
+                      ৳{(item.price * item.quantity).toLocaleString('en-US')}
                     </span>
                   </div>
                 ))}

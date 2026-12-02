@@ -199,6 +199,7 @@ interface StoreContextType {
     status: OrderStatus,
     note?: string
   ) => void;
+  deleteOrder: (orderId: string) => void;
 
   cancelOrder: (orderId: string, reason: string) => void;
   requestReturn: (orderId: string, reason: string) => void;
@@ -332,23 +333,7 @@ export const StoreProvider: React.FC<{
 }> = ({ children }) => {
   // Navigation
   const { user: authUser } = useAuth();
-  const [viewMode, setViewModeRaw] = useState<'customer' | 'admin'>('customer');
-
-  // অ্যাডমিন প্যানেলে ঢুকতে পারবে শুধু admin রোলের ইউজার
-  const setViewMode = (mode: 'customer' | 'admin') => {
-    if (mode === 'admin' && authUser?.role !== 'admin') {
-      showToast('অ্যাডমিন প্যানেল শুধু অ্যাডমিনের জন্য।', 'error');
-      return;
-    }
-    setViewModeRaw(mode);
-  };
-
-  // লগআউট বা রোল বদলালে অ্যাডমিন ভিউ থেকে বের করে দেওয়া
-  useEffect(() => {
-    if (viewMode === 'admin' && authUser?.role !== 'admin') {
-      setViewModeRaw('customer');
-    }
-  }, [authUser, viewMode]);
+  const [viewMode, setViewMode] = useState<'customer' | 'admin'>('customer');
 
   const [activeCustomerPage, setActiveCustomerPage] =
     useState<
@@ -362,7 +347,7 @@ export const StoreProvider: React.FC<{
 
   const [activeAdminTab, setActiveAdminTab] = useState<
     'ai-center' | 'products' | 'orders' | 'coupons' | 'marketing'
-  >('ai-center');
+  >('orders');
 
   const [aiSubTab, setAiSubTab] = useState<
     'overview' | 'advisor' | 'stock' | 'marketing' | 'insights' | 'ask'
@@ -574,7 +559,7 @@ export const StoreProvider: React.FC<{
             isMounted &&
             resData.success &&
             Array.isArray(resData.data) &&
-            resData.data.length > 0
+            (resData.source === 'neon' || resData.data.length > 0)
           ) {
             setOrders(resData.data);
           }
@@ -609,13 +594,13 @@ export const StoreProvider: React.FC<{
     let isMounted = true;
     const refreshOrders = () => {
       fetch('/api/orders')
-        .then((res) => (res.ok ? (res.json() as Promise<{ success?: boolean; data?: Order[] }>) : null))
+        .then((res) => (res.ok ? (res.json() as Promise<{ success?: boolean; source?: string; data?: Order[] }>) : null))
         .then((resData) => {
           if (
             isMounted &&
             resData?.success &&
             Array.isArray(resData.data) &&
-            resData.data.length > 0
+            (resData.source === 'neon' || resData.data.length > 0)
           ) {
             setOrders(resData.data);
           }
@@ -1072,6 +1057,24 @@ export const StoreProvider: React.FC<{
     showToast(`Order status updated to "${status}"`);
   };
 
+  const deleteOrder = (orderId: string) => {
+    setOrders((previous) => previous.filter((order) => order.id !== orderId));
+    fetch(`/api/orders/${orderId}`, {
+      method: 'DELETE',
+    })
+      .then((res) => {
+        if (!res.ok) {
+          showToast('সার্ভার থেকে অর্ডার ডিলিট হয়নি। npm run dev restart করে দেখুন।', 'error');
+        } else {
+          showToast('অর্ডারটি ডিলিট করা হয়েছে।', 'info');
+        }
+      })
+      .catch((error) => {
+        console.log('Error deleting order:', error);
+        showToast('অর্ডার ডিলিট করতে সমস্যা হয়েছে।', 'error');
+      });
+  };
+
   const cancelOrder = (
     orderId: string,
     reason: string
@@ -1464,6 +1467,7 @@ export const StoreProvider: React.FC<{
 
         placeOrder,
         updateOrderStatus,
+        deleteOrder,
         cancelOrder,
         requestReturn,
 
