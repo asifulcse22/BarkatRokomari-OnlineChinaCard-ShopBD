@@ -24,6 +24,58 @@ const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
 
+// =====================================================================
+// 🤖 Telegram Notification Helper (Added)
+// =====================================================================
+async function sendTelegramOrderNotification(order: any) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+
+  if (!token || !chatId) {
+    console.warn('[Telegram] Bot Token or Chat ID is missing in .env');
+    return { sent: false };
+  }
+
+  try {
+    const itemsList = (order.items || [])
+      .map((item: any) => `- ${item.title || item.name} (${item.quantity}x) - ৳${item.price}`)
+      .join('\n');
+
+    const message = `🚨 *নতুন অর্ডার এসেছে (ShopZone)*!\n\n` +
+      `📦 *অর্ডার আইডি:* #${order.orderNumber || order.id}\n` +
+      `👤 *গ্রাহক:* ${order.customer?.name || 'N/A'}\n` +
+      `📞 *ফোন:* ${order.customer?.phone || 'N/A'}\n` +
+      `📍 *ঠিকানা:* ${order.customer?.address || 'N/A'}\n\n` +
+      `🛍️ *পণ্যের বিবরণ:*\n${itemsList}\n\n` +
+      `💵 *মোট টাকা:* ৳${order.total || 0}\n` +
+      `💳 *পেমেন্ট পদ্ধতি:* ${order.paymentMethod?.toUpperCase() || 'COD'}`;
+
+    const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: message,
+        parse_mode: 'Markdown',
+      }),
+    });
+
+    // এখানে টাইপ এরর দূর করার জন্য 'as any' যুক্ত করা হয়েছে
+    const result = (await response.json()) as any;
+    if (result.ok) {
+      console.log('[Telegram] Notification sent successfully.');
+      return { sent: true };
+    } else {
+      console.error('[Telegram API Error]:', result);
+      return { sent: false };
+    }
+  } catch (err) {
+    console.error('[Telegram Network Error]:', err);
+    return { sent: false };
+  }
+}
+
 // Login / Register / Logout / Me
 app.use('/api/auth', authRouter);
 
@@ -267,7 +319,7 @@ app.get('/api/orders/track', async (req: Request, res: Response) => {
 });
 
 // =====================================================================
-// 📦 POST Create an Order
+// 📦 POST Create an Order (Telegram Notification Integrated)
 // =====================================================================
 app.post('/api/orders', async (req: Request, res: Response) => {
   const authUser = await getAuthUser(req);
@@ -307,10 +359,14 @@ app.post('/api/orders', async (req: Request, res: Response) => {
           ${o.cancellationReason || null}, ${o.returnReason || null}
         );
       `;
-      const [waResult, emailResult] = await Promise.all([
+      
+      // WhatsApp, Email এবং Telegram নোটিফিকেশন একসাথে ট্রিগার হবে
+      const [waResult, emailResult, telegramResult] = await Promise.all([
         sendWhatsAppOrderNotification(orderNotificationPayload),
         sendOrderEmailNotification(orderNotificationPayload),
+        sendTelegramOrderNotification(orderNotificationPayload), // Telegram added here
       ]);
+
       return res.json({
         success: true,
         source: 'neon',
@@ -318,6 +374,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
         orderNumber,
         whatsappNotified: waResult.sent,
         emailNotified: emailResult.sent,
+        telegramNotified: telegramResult.sent, // Added response status
       });
     } catch (err: any) {
       console.error('[Neon DB Error in POST /api/orders]:', err);
@@ -325,10 +382,12 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     }
   }
 
-  const [waResult, emailResult] = await Promise.all([
+  const [waResult, emailResult, telegramResult] = await Promise.all([
     sendWhatsAppOrderNotification(orderNotificationPayload),
     sendOrderEmailNotification(orderNotificationPayload),
+    sendTelegramOrderNotification(orderNotificationPayload), // Telegram added here
   ]);
+
   return res.json({
     success: true,
     source: 'mock',
@@ -336,6 +395,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     orderNumber,
     whatsappNotified: waResult.sent,
     emailNotified: emailResult.sent,
+    telegramNotified: telegramResult.sent, // Added response status
   });
 });
 
