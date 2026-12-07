@@ -26,7 +26,7 @@ import { ArrowUp } from 'lucide-react';
 
 
 const MainContent: React.FC = () => {
-  const { viewMode, activeCustomerPage } = useStore();
+  const { viewMode, activeCustomerPage, setViewMode } = useStore();
   const { isAdmin } = useAuth();
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -43,6 +43,16 @@ const MainContent: React.FC = () => {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeCustomerPage, viewMode]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'admin' && isAdmin) {
+      setViewMode('admin');
+      params.delete('view');
+      const query = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    }
+  }, [isAdmin, setViewMode]);
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

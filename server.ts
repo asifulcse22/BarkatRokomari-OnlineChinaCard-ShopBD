@@ -15,6 +15,13 @@ import { INITIAL_PRODUCTS } from './src/data/mockData';
 import { authRouter, ensureUsersTable, getAuthUser, requireAdmin } from './src/db/auth';
 import { sendWhatsAppOrderNotification } from './src/utils/whatsappNotify';
 import { sendOrderEmailNotification } from './src/utils/emailNotify';
+import { sendTelegramOrderNotification } from './src/utils/telegramNotify';
+import {
+  ensureWebPushSubscriptionsTable,
+  getWebPushVapidKeys,
+  sendAdminOrderWebPushNotification,
+  sendAdminWebPushNotification,
+} from './src/utils/webPushNotify';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,58 +30,6 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
-
-// =====================================================================
-// 🤖 Telegram Notification Helper (Added)
-// =====================================================================
-async function sendTelegramOrderNotification(order: any) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-
-  if (!token || !chatId) {
-    console.warn('[Telegram] Bot Token or Chat ID is missing in .env');
-    return { sent: false };
-  }
-
-  try {
-    const itemsList = (order.items || [])
-      .map((item: any) => `- ${item.title || item.name} (${item.quantity}x) - ৳${item.price}`)
-      .join('\n');
-
-    const message = `🚨 *নতুন অর্ডার এসেছে (ShopZone)*!\n\n` +
-      `📦 *অর্ডার আইডি:* #${order.orderNumber || order.id}\n` +
-      `👤 *গ্রাহক:* ${order.customer?.name || 'N/A'}\n` +
-      `📞 *ফোন:* ${order.customer?.phone || 'N/A'}\n` +
-      `📍 *ঠিকানা:* ${order.customer?.address || 'N/A'}\n\n` +
-      `🛍️ *পণ্যের বিবরণ:*\n${itemsList}\n\n` +
-      `💵 *মোট টাকা:* ৳${order.total || 0}\n` +
-      `💳 *পেমেন্ট পদ্ধতি:* ${order.paymentMethod?.toUpperCase() || 'COD'}`;
-
-    const url = `https://api.telegram.org/bot${token}/sendMessage`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: message,
-        parse_mode: 'Markdown',
-      }),
-    });
-
-    // এখানে টাইপ এরর দূর করার জন্য 'as any' যুক্ত করা হয়েছে
-    const result = (await response.json()) as any;
-    if (result.ok) {
-      console.log('[Telegram] Notification sent successfully.');
-      return { sent: true };
-    } else {
-      console.error('[Telegram API Error]:', result);
-      return { sent: false };
-    }
-  } catch (err) {
-    console.error('[Telegram Network Error]:', err);
-    return { sent: false };
-  }
-}
 
 // Login / Register / Logout / Me
 app.use('/api/auth', authRouter);
@@ -318,6 +273,86 @@ app.get('/api/orders/track', async (req: Request, res: Response) => {
   }
 });
 
+app.get('/api/push/vapid-public-key', async (req: Request, res: Response) => {
+  const user = await getAuthUser(req);
+  if (!user || user.role !== 'admin') {
+    return res.status(401).json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' });
+  }
+  const publicKey = getWebPushVapidKeys().publicKey;
+  if (!publicKey) {
+    return res.status(503).json({ success: false, message: 'Web Push server configuration সম্পূর্ণ নয়।' });
+  }
+  return res.json({ success: true, publicKey });
+});
+
+app.post('/api/push/subscriptions', async (req: Request, res: Response) => {
+  const user = await getAuthUser(req);
+  if (!user || user.role !== 'admin') {
+    return res.status(401).json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' });
+  }
+  if (!sql) return res.status(503).json({ success: false, message: 'Push subscription সংরক্ষণে ডাটাবেস দরকার।' });
+
+  const subscription = req.body;
+  const endpoint = String(subscription?.endpoint || '').trim();
+  if (!endpoint.startsWith('https://') || endpoint.length > 3000 || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
+    return res.status(400).json({ success: false, message: 'Push subscription তথ্য সঠিক নয়।' });
+  }
+
+  try {
+    await ensureWebPushSubscriptionsTable(sql as any);
+    await sql`
+      INSERT INTO admin_push_subscriptions (endpoint, user_id, subscription, updated_at)
+      VALUES (${endpoint}, ${user.id}, ${JSON.stringify(subscription)}::jsonb, NOW())
+      ON CONFLICT (endpoint) DO UPDATE SET
+        user_id = EXCLUDED.user_id,
+        subscription = EXCLUDED.subscription,
+        updated_at = NOW();
+    `;
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('[Web Push] Could not save subscription:', error instanceof Error ? error.message : 'unknown error');
+    return res.status(500).json({ success: false, message: 'Push subscription সংরক্ষণ করা যায়নি।' });
+  }
+});
+
+app.delete('/api/push/subscriptions', async (req: Request, res: Response) => {
+  const user = await getAuthUser(req);
+  if (!user || user.role !== 'admin') {
+    return res.status(401).json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' });
+  }
+  if (!sql) return res.status(503).json({ success: false, message: 'ডাটাবেস কানেক্টেড নেই।' });
+  const endpoint = String(req.body?.endpoint || '').trim();
+  if (!endpoint.startsWith('https://') || endpoint.length > 3000) {
+    return res.status(400).json({ success: false, message: 'Push endpoint সঠিক নয়।' });
+  }
+
+  try {
+    await ensureWebPushSubscriptionsTable(sql as any);
+    await sql`DELETE FROM admin_push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${user.id};`;
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('[Web Push] Could not remove subscription:', error instanceof Error ? error.message : 'unknown error');
+    return res.status(500).json({ success: false, message: 'Push notification বন্ধ করা যায়নি।' });
+  }
+});
+
+app.post('/api/push/test', async (req: Request, res: Response) => {
+  const user = await getAuthUser(req);
+  if (!user || user.role !== 'admin') {
+    return res.status(401).json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' });
+  }
+  const result = await sendAdminWebPushNotification({
+    title: 'ShopZone test notification',
+    body: 'আপনার ফোনে order push notification ঠিকভাবে চালু হয়েছে।',
+    url: '/?view=admin',
+    tag: 'shopzone-push-test',
+  }, sql as any);
+  if (!result.sent) {
+    return res.status(503).json({ success: false, message: 'Test notification পাঠানো যায়নি। আগে এই ফোনে Push চালু করুন।' });
+  }
+  return res.json({ success: true, delivered: result.delivered });
+});
+
 // =====================================================================
 // 📦 POST Create an Order (Telegram Notification Integrated)
 // =====================================================================
@@ -361,10 +396,11 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       `;
       
       // WhatsApp, Email এবং Telegram নোটিফিকেশন একসাথে ট্রিগার হবে
-      const [waResult, emailResult, telegramResult] = await Promise.all([
+      const [waResult, emailResult, telegramResult, pushResult] = await Promise.all([
         sendWhatsAppOrderNotification(orderNotificationPayload),
         sendOrderEmailNotification(orderNotificationPayload),
-        sendTelegramOrderNotification(orderNotificationPayload), // Telegram added here
+        sendTelegramOrderNotification(orderNotificationPayload),
+        sendAdminOrderWebPushNotification(orderNotificationPayload, sql as any),
       ]);
 
       return res.json({
@@ -374,7 +410,8 @@ app.post('/api/orders', async (req: Request, res: Response) => {
         orderNumber,
         whatsappNotified: waResult.sent,
         emailNotified: emailResult.sent,
-        telegramNotified: telegramResult.sent, // Added response status
+        telegramNotified: telegramResult.sent,
+        webPushNotified: pushResult.sent,
       });
     } catch (err: any) {
       console.error('[Neon DB Error in POST /api/orders]:', err);
@@ -382,10 +419,11 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     }
   }
 
-  const [waResult, emailResult, telegramResult] = await Promise.all([
+  const [waResult, emailResult, telegramResult, pushResult] = await Promise.all([
     sendWhatsAppOrderNotification(orderNotificationPayload),
     sendOrderEmailNotification(orderNotificationPayload),
-    sendTelegramOrderNotification(orderNotificationPayload), // Telegram added here
+    sendTelegramOrderNotification(orderNotificationPayload),
+    sendAdminOrderWebPushNotification(orderNotificationPayload, sql as any),
   ]);
 
   return res.json({
@@ -395,7 +433,8 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     orderNumber,
     whatsappNotified: waResult.sent,
     emailNotified: emailResult.sent,
-    telegramNotified: telegramResult.sent, // Added response status
+    telegramNotified: telegramResult.sent,
+    webPushNotified: pushResult.sent,
   });
 });
 

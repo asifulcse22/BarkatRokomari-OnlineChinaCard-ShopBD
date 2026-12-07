@@ -83,6 +83,15 @@ CREATE TABLE IF NOT EXISTS reviews (
   verified_purchase BOOLEAN DEFAULT true
 );
 
+-- 6. Admin device subscriptions for Web Push order alerts
+CREATE TABLE IF NOT EXISTS admin_push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  subscription JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ====================================================================
 -- Sample Seed Data (নমুনা ডেমো ডাটা ইনসার্ট)
 -- ====================================================================

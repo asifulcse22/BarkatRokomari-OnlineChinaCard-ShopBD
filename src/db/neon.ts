@@ -111,6 +111,16 @@ export async function initializeNeonDatabase() {
       );
     `;
 
+    await sql`
+      CREATE TABLE IF NOT EXISTS admin_push_subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        subscription JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `;
+
     // Check if products table is empty; if so, seed demo data
     const existing = await sql`SELECT COUNT(*)::int as count FROM products;`;
     const count = existing[0]?.count || 0;

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ProductManagement } from './ProductManagement';
 import { OrderManagement } from './OrderManagement';
 import { CouponManagement } from './CouponManagement';
+import { PushNotificationControl } from './PushNotificationControl';
 import {
   Package,
   ShoppingBag,
@@ -46,7 +47,8 @@ export const AdminDashboard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <PushNotificationControl />
           <button
             onClick={() => setViewMode('customer')}
             className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"

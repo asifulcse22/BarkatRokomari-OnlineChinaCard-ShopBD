@@ -9,6 +9,13 @@ import { INITIAL_PRODUCTS } from '../../src/data/mockData';
 import { mapRowToProduct, mapRowToOrder } from '../../src/db/neon';
 import { sendWhatsAppOrderNotification } from '../../src/utils/whatsappNotify';
 import { sendOrderEmailNotification } from '../../src/utils/emailNotify';
+import { sendTelegramOrderNotification } from '../../src/utils/telegramNotify';
+import {
+  ensureWebPushSubscriptionsTable,
+  getWebPushVapidKeys,
+  sendAdminOrderWebPushNotification,
+  sendAdminWebPushNotification,
+} from '../../src/utils/webPushNotify';
 import { resolveEffectiveRole } from '../../src/utils/adminAllowlist';
 
 type Bindings = {
@@ -32,6 +39,11 @@ type Bindings = {
   EMAIL_WEBHOOK_URL?: string;
   CLIENT_NOTIFY_EMAIL?: string;
   CLIENT_NOTIFY_EMAIL_2?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
+  WEB_PUSH_VAPID_PUBLIC_KEY?: string;
+  WEB_PUSH_VAPID_PRIVATE_KEY?: string;
+  WEB_PUSH_VAPID_SUBJECT?: string;
   ADMIN_EMAILS?: string;
 };
 
@@ -97,6 +109,91 @@ async function requireAdmin(c: any, next: () => Promise<void>) {
   c.set('user', user);
   await next();
 }
+
+app.get('/push/vapid-public-key', async (c) => {
+  const user = await getAuthUser(c);
+  if (!user || user.role !== 'admin') {
+    return c.json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' }, 401);
+  }
+
+  const publicKey = getWebPushVapidKeys(c.env).publicKey;
+  if (!publicKey) {
+    return c.json({ success: false, message: 'Web Push server configuration সম্পূর্ণ নয়।' }, 503);
+  }
+  return c.json({ success: true, publicKey });
+});
+
+app.post('/push/subscriptions', async (c) => {
+  const user = await getAuthUser(c);
+  if (!user || user.role !== 'admin') {
+    return c.json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' }, 401);
+  }
+
+  const sql = getSql(c);
+  if (!sql) return c.json({ success: false, message: 'Push subscription সংরক্ষণে ডাটাবেস দরকার।' }, 503);
+
+  try {
+    const subscription = await c.req.json();
+    const endpoint = String(subscription?.endpoint || '').trim();
+    if (!endpoint.startsWith('https://') || endpoint.length > 3000 || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
+      return c.json({ success: false, message: 'Push subscription তথ্য সঠিক নয়।' }, 400);
+    }
+
+    await ensureWebPushSubscriptionsTable(sql as any);
+    await sql`
+      INSERT INTO admin_push_subscriptions (endpoint, user_id, subscription, updated_at)
+      VALUES (${endpoint}, ${user.id}, ${JSON.stringify(subscription)}::jsonb, NOW())
+      ON CONFLICT (endpoint) DO UPDATE SET
+        user_id = EXCLUDED.user_id,
+        subscription = EXCLUDED.subscription,
+        updated_at = NOW();
+    `;
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('[Web Push] Could not save subscription:', error instanceof Error ? error.message : 'unknown error');
+    return c.json({ success: false, message: 'Push subscription সংরক্ষণ করা যায়নি।' }, 500);
+  }
+});
+
+app.delete('/push/subscriptions', async (c) => {
+  const user = await getAuthUser(c);
+  if (!user || user.role !== 'admin') {
+    return c.json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' }, 401);
+  }
+
+  const sql = getSql(c);
+  if (!sql) return c.json({ success: false, message: 'ডাটাবেস কানেক্টেড নেই।' }, 503);
+  try {
+    const body = await c.req.json();
+    const endpoint = String(body?.endpoint || '').trim();
+    if (!endpoint.startsWith('https://') || endpoint.length > 3000) {
+      return c.json({ success: false, message: 'Push endpoint সঠিক নয়।' }, 400);
+    }
+    await ensureWebPushSubscriptionsTable(sql as any);
+    await sql`DELETE FROM admin_push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${user.id};`;
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('[Web Push] Could not remove subscription:', error instanceof Error ? error.message : 'unknown error');
+    return c.json({ success: false, message: 'Push notification বন্ধ করা যায়নি।' }, 500);
+  }
+});
+
+app.post('/push/test', async (c) => {
+  const user = await getAuthUser(c);
+  if (!user || user.role !== 'admin') {
+    return c.json({ success: false, message: 'অ্যাডমিন হিসেবে লগইন করুন।' }, 401);
+  }
+  const result = await sendAdminWebPushNotification({
+    title: 'ShopZone test notification',
+    body: 'আপনার ফোনে order push notification ঠিকভাবে চালু হয়েছে।',
+    url: '/?view=admin',
+    tag: 'shopzone-push-test',
+  }, getSql(c) as any, c.env);
+  if (!result.sent) {
+    return c.json({ success: false, message: 'Test notification পাঠানো যায়নি। আগে এই ফোনে Push চালু করুন।' }, 503);
+  }
+  return c.json({ success: true, delivered: result.delivered });
+});
 
 // ==========================================
 // 1. AUTH ROUTES
@@ -414,9 +511,11 @@ app.post('/orders', async (c) => {
           ${o.cancellationReason || null}, ${o.returnReason || null}
         );
       `;
-      const [waResult, emailResult] = await Promise.all([
+      const [waResult, emailResult, telegramResult, pushResult] = await Promise.all([
         sendWhatsAppOrderNotification(orderNotificationPayload, c.env),
         sendOrderEmailNotification(orderNotificationPayload, c.env),
+        sendTelegramOrderNotification(orderNotificationPayload, c.env),
+        sendAdminOrderWebPushNotification(orderNotificationPayload, sql as any, c.env),
       ]);
       return c.json({
         success: true,
@@ -425,15 +524,19 @@ app.post('/orders', async (c) => {
         orderNumber,
         whatsappNotified: waResult.sent,
         emailNotified: emailResult.sent,
+        telegramNotified: telegramResult.sent,
+        webPushNotified: pushResult.sent,
       });
     } catch (err: any) {
       return c.json({ error: err.message }, 500);
     }
   }
 
-  const [waResult, emailResult] = await Promise.all([
+  const [waResult, emailResult, telegramResult, pushResult] = await Promise.all([
     sendWhatsAppOrderNotification(orderNotificationPayload, c.env),
     sendOrderEmailNotification(orderNotificationPayload, c.env),
+    sendTelegramOrderNotification(orderNotificationPayload, c.env),
+    sendAdminOrderWebPushNotification(orderNotificationPayload, sql, c.env),
   ]);
   return c.json({
     success: true,
@@ -442,6 +545,8 @@ app.post('/orders', async (c) => {
     orderNumber,
     whatsappNotified: waResult.sent,
     emailNotified: emailResult.sent,
+    telegramNotified: telegramResult.sent,
+    webPushNotified: pushResult.sent,
   });
 });
 
