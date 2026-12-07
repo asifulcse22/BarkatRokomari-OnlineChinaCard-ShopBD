@@ -69,6 +69,7 @@ export async function sendAdminWebPushNotification(
       SELECT endpoint, subscription FROM admin_push_subscriptions;
     `;
     if (!subscriptions.length) {
+      console.warn('[Web Push] No subscribed devices. Sign in on the phone and enable push from the admin dashboard.');
       return { sent: false, delivered: 0, failed: 0, reason: 'no_subscriptions' };
     }
 

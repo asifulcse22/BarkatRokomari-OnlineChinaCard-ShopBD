@@ -348,7 +348,12 @@ app.post('/api/push/test', async (req: Request, res: Response) => {
     tag: 'shopzone-push-test',
   }, sql as any);
   if (!result.sent) {
-    return res.status(503).json({ success: false, message: 'Test notification পাঠানো যায়নি। আগে এই ফোনে Push চালু করুন।' });
+    const message = result.reason === 'missing_vapid_configuration'
+      ? 'সার্ভারে Web Push VAPID configuration নেই।'
+      : result.reason === 'no_subscriptions'
+        ? 'কোনো ফোনে Push চালু করা নেই। এই ফোনে admin dashboard থেকে চালু করুন।'
+        : 'Test notification পাঠানো যায়নি। Push subscription ও notification permission পরীক্ষা করুন।';
+    return res.status(503).json({ success: false, message });
   }
   return res.json({ success: true, delivered: result.delivered });
 });
